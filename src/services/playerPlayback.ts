@@ -1,5 +1,5 @@
 import type { QueueEntry, Track } from '../types/types';
-import { STORAGE_KEYS } from '../config/constants';
+import { API_ENDPOINTS, STORAGE_KEYS } from '../config/constants';
 import { usePlayerStore } from '../store/playerStore';
 import { MusicAPI } from './musicApi';
 import { TrackPrefetcher, type PreparedTrack } from './trackPrefetch';
@@ -16,6 +16,7 @@ let initialized = false;
 let loadedTrack: Track | null = null;
 let loadedSession = -1;
 let loadedSrc = '';
+let hasReportedPlay = false;
 let sourceGeneration = 0;
 let playAttempt = 0;
 let pendingPlay: number | null = null;
@@ -141,6 +142,8 @@ function requestPlay() {
   const state = usePlayerStore.getState();
   if (!state.currentTrack || !state.isPlaying || !loadedSrc || resolvingSource || pendingPlay !== null) return;
 
+  // Calling play on an ended track starts a new play from the beginning.
+  if (audio.ended) hasReportedPlay = false;
   const attempt = ++playAttempt;
   const generation = sourceGeneration;
   pendingPlay = attempt;
@@ -434,6 +437,7 @@ function rememberRefreshedStream(track: Track, fresh: Track) {
 
 function replayFromStart() {
   const track = usePlayerStore.getState().currentTrack;
+  hasReportedPlay = false;
   // A streamed song may no longer be buffered from its start; its local copy is.
   const prepared = track && !activePreparedTrack ? trackPrefetcher.take(track) : null;
   if (prepared) {
@@ -502,6 +506,17 @@ function attachAudioListeners(audio: HTMLAudioElement) {
   });
   audio.addEventListener('playing', () => {
     if (audio.paused) return;
+    const { currentTrack } = usePlayerStore.getState();
+    // Resuming or recovering a stream can emit playing again for the same play.
+    if (!hasReportedPlay && currentTrack && currentTrack === loadedTrack
+      && !resolvingSource && loadedSrc && audio.currentSrc === loadedSrc) {
+      hasReportedPlay = true;
+      void fetch(API_ENDPOINTS.PLAYED, {
+        method: 'POST',
+        credentials: 'omit',
+        keepalive: true,
+      }).catch(() => {});
+    }
     usePlayerStore.setState({ isBuffering: false, isPlaying: true, playbackError: null });
     setMediaPlaybackState('playing');
   });
@@ -586,6 +601,8 @@ export function initializePlayer() {
   attachAudioListeners(audio);
   attachMediaSession();
   usePlayerStore.subscribe((state, previous) => {
+    if (state.currentTrack !== previous.currentTrack
+      || (state.sessionId !== previous.sessionId && !state.autoQueueSuppressed)) hasReportedPlay = false;
     if (!reportingFailure && previous.isPlaying && !state.isPlaying) interruptedPlayback = null;
     if (state.currentTrack !== previous.currentTrack || state.sessionId !== previous.sessionId
       || state.isPlaying !== previous.isPlaying || state.volume !== previous.volume || state.isMuted !== previous.isMuted) syncPlayback();

@@ -9,12 +9,13 @@ import { connectDatabase, disconnectDatabase, getDatabaseState } from './config/
 import { musicRouter } from './routes/musicRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
 import { userRouter } from './routes/userRoutes.js';
-import { healthLimiter } from './middleware/rateLimit.middleware.js';
+import { healthLimiter, metadataLimiter } from './middleware/rateLimit.middleware.js';
 import { botProtectionMiddleware, recordIpViolation } from './middleware/security.middleware.js';
 import { errorHandlerMiddleware } from './middleware/error.middleware.js';
 import { curationScheduler } from './services/curationScheduler.js';
 import { AppError } from './utils/AppError.js';
 import { ensureRecentlyPlayedIndexes } from './models/recentlyPlayed.model.js';
+import { getMusicServedTotal, initializeMusicServed } from './models/musicServed.model.js';
 
 // Validate required environment variables on startup
 validateConfig();
@@ -86,6 +87,15 @@ app.get('/health', healthLimiter, (_req, res) => {
   });
 });
 
+app.get('/total', metadataLimiter, async (_req, res, next) => {
+  try {
+    const total = await getMusicServedTotal();
+    res.set('Cache-Control', 'no-store').json({ total });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // API Routes
 app.use('/api/auth', authRouter);
 app.use('/api/user', userRouter);
@@ -111,6 +121,7 @@ process.on('unhandledRejection', (reason) => {
 const startServer = async () => {
   try {
     await connectDatabase();
+    await initializeMusicServed();
     await ensureRecentlyPlayedIndexes();
     const server = app.listen(config.port, () => {
       console.log(`🚀 Soundrift Backend running on http://localhost:${config.port}`);

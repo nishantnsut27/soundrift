@@ -8,6 +8,7 @@ export const musicRouter = Router();
 
 musicRouter.get('/search', searchLimiter, searchSlowDown, validateSearchQuery, MusicController.search);
 musicRouter.get('/trending', metadataLimiter, MusicController.getTrending);
+musicRouter.post('/played', metadataLimiter, MusicController.recordPlay);
 musicRouter.get('/curated', metadataLimiter, CurationController.getSections);
 musicRouter.get('/curated/:section', metadataLimiter, CurationController.getSection);
 

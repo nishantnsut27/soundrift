@@ -6,6 +6,7 @@ export const API_BASE_URL = `${BACKEND_URL}/api/music`;
 export const API_ENDPOINTS = {
   SEARCH: `${API_BASE_URL}/search`,
   TRENDING: `${API_BASE_URL}/trending`,
+  PLAYED: `${API_BASE_URL}/played`,
   CURATED: `${API_BASE_URL}/curated`,
   SONG: (id: string) => `${API_BASE_URL}/song/${encodeURIComponent(id)}`,
   /* Kept without the rest of the artist endpoints: New Releases builds its

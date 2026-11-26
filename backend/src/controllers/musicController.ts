@@ -1,6 +1,7 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { MusicService } from '../services/musicService.js';
 import { StandardApiResponse } from '../models/music.model.js';
+import { incrementMusicServed } from '../models/musicServed.model.js';
 import type { ArtistSortBy, ArtistSortOrder } from '../providers/musicProvider.interface.js';
 import { logger, serializeError } from '../utils/logger.js';
 
@@ -73,6 +74,15 @@ export class MusicController {
         data: [],
         error: 'Failed to fetch trending music.'
       } as StandardApiResponse<[]>);
+    }
+  }
+
+  static async recordPlay(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await incrementMusicServed();
+      res.status(204).end();
+    } catch (error) {
+      next(error);
     }
   }
 
